@@ -1,5 +1,5 @@
-export type LeaveType = 'CASUAL' | 'SICK' | 'EARNED' | 'UNPAID';
 
+export type LeaveType = 'CASUAL' | 'SICK' | 'EARNED' | 'UNPAID';
 
 export type LeaveStatus =
   | 'PENDING'
@@ -13,7 +13,7 @@ export interface LeaveRequest {
   employeeId: string;
   managerId: string;
   leaveType: LeaveType;
-  startDate: string; // ISO, UTC midnight
+  startDate: string;
   endDate: string;
   totalDays: number;
   reason: string;
@@ -50,22 +50,21 @@ export interface LeaveBalance {
   adjusted: number;
   total: number;
   available: number;
-  // Populated by the backend; fall back to string if it isn't.
   policyId: LeavePolicy | string;
 }
 
 export interface Holiday {
   _id: string;
   name: string;
-  date: string; // ISO, UTC midnight
+  date: string;
   type: 'PUBLIC' | 'OPTIONAL';
   isActive: boolean;
 }
 
 export interface CreateLeavePayload {
   leaveType: LeaveType;
-  startDate: string; // YYYY-MM-DD
-  endDate: string;   // YYYY-MM-DD
+  startDate: string;
+  endDate: string;
   reason: string;
 }
 
@@ -76,3 +75,57 @@ export interface LeaveRequestEmployee {
   email: string;
   departmentId?: string | { _id: string; name: string };
 }
+
+export interface CreateLeavePolicyPayload {
+  leaveType: LeaveType;
+  annualAllowance: number;
+  isPaid: boolean;
+  carryForward: boolean;
+  maxCarryForwardDays: number;
+  maxConsecutiveDays: number;
+  requiresAttachment: boolean;
+  minNoticeDays: number;
+}
+
+export type UpdateLeavePolicyPayload =
+  Partial<CreateLeavePolicyPayload>;
+
+export interface LeavePolicyQueryParams {
+  isActive?: boolean;
+  leaveType?: LeaveType;
+}
+
+export interface AdjustLeaveBalancePayload {
+  employeeId: string;
+  balanceId: string;
+  adjustment: number;
+  reason: string;
+}
+
+export interface AdjustmentUser {
+  _id: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+}
+
+
+export interface LeaveBalanceAdjustment {
+  _id: string;
+  organizationId: string;
+  employeeId: string;
+  balanceId: string;
+  adjustedBy:
+    | string
+    | {
+        _id: string;
+        firstName: string;
+        lastName: string;
+        email: string;
+      };
+  adjustment: number;
+  reason: string;
+  createdAt: string;
+  updatedAt: string;
+}
+

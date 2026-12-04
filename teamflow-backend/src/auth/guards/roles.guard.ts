@@ -1,3 +1,4 @@
+
 import {
   Injectable,
   CanActivate,
@@ -13,15 +14,11 @@ import { UserRole } from '../../common/enums/user-role.enum';
 
 @Injectable()
 export class RolesGuard implements CanActivate {
-
   constructor(
     private readonly reflector: Reflector,
   ) {}
 
-  canActivate(
-    context: ExecutionContext,
-  ): boolean {
-
+  canActivate(context: ExecutionContext): boolean {
     const requiredRoles =
       this.reflector.getAllAndOverride<UserRole[]>(
         ROLES_KEY,
@@ -31,19 +28,23 @@ export class RolesGuard implements CanActivate {
         ],
       );
 
-    // No role metadata means no additional role restriction.
+    // No role restrictions.
     if (!requiredRoles || requiredRoles.length === 0) {
       return true;
     }
 
     const request = context.switchToHttp().getRequest();
-
     const user = request.user;
 
     if (!user) {
       throw new ForbiddenException(
         'Authenticated user not found',
       );
+    }
+
+    // Super Admin has access to all role-protected features.
+    if (user.role === UserRole.SUPER_ADMIN) {
+      return true;
     }
 
     const hasPermission = requiredRoles.includes(user.role);

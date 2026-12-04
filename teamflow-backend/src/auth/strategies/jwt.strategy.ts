@@ -1,13 +1,14 @@
-import { Injectable, UnauthorizedException } from '@nestjs/common';
+
+import {
+  Injectable,
+  UnauthorizedException,
+} from '@nestjs/common';
 
 import { PassportStrategy } from '@nestjs/passport';
-
 import { ExtractJwt, Strategy } from 'passport-jwt';
-
 import { ConfigService } from '@nestjs/config';
 
 import { InjectModel } from '@nestjs/mongoose';
-
 import { Model, Types } from 'mongoose';
 
 import {
@@ -21,10 +22,11 @@ import {
 } from '../../organizations/schemas/organization.schema';
 
 import { JwtPayload } from '../interfaces/jwt-payload.interface';
+import { UserRole } from '../../common/enums/user-role.enum';
+import { OrganizationStatus } from '../../common/enums/organization-status.enum';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
-
   constructor(
     configService: ConfigService,
 
@@ -34,7 +36,6 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     @InjectModel(Organization.name)
     private readonly organizationModel: Model<OrganizationDocument>,
   ) {
-
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
 
@@ -47,7 +48,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(payload: JwtPayload) {
-
+    // Validate token identifiers.
     if (
       !Types.ObjectId.isValid(payload.sub) ||
       !Types.ObjectId.isValid(payload.organizationId)
@@ -55,11 +56,19 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Invalid token');
     }
 
-    const user = await this.userModel.findOne({
-      _id: new Types.ObjectId(payload.sub),
-      organizationId: new Types.ObjectId(payload.organizationId),
-      status: 'ACTIVE',
-    }).select('_id organizationId firstName lastName email role');
+    // Always verify the user against the database.
+    // Never trust the role supplied by the JWT payload.
+    const user = await this.userModel
+      .findOne({
+        _id: new Types.ObjectId(payload.sub),
+        organizationId: new Types.ObjectId(payload.organizationId),
+        status: 'ACTIVE',
+      })
+      .select(
+        '_id organizationId firstName lastName email role',
+      )
+      .lean()
+      .exec();
 
     if (!user) {
       throw new UnauthorizedException(
@@ -67,15 +76,24 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       );
     }
 
-    const organization = await this.organizationModel.findOne({
-      _id: payload.organizationId,
-      status: 'ACTIVE',
-    }).select('_id');
+    // Super Admin has platform-level access.
+    // Their access must not depend on the status of
+    // the organization associated with their user record.
+    if (user.role !== UserRole.SUPER_ADMIN) {
+      const organization = await this.organizationModel
+        .findOne({
+          _id: user.organizationId,
+          status: OrganizationStatus.ACTIVE,
+        })
+        .select('_id')
+        .lean()
+        .exec();
 
-    if (!organization) {
-      throw new UnauthorizedException(
-        'Organization is inactive',
-      );
+      if (!organization) {
+        throw new UnauthorizedException(
+          'Your organization is inactive or suspended. Please contact platform support.',
+        );
+      }
     }
 
     return {

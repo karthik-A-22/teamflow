@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
   Logger,
@@ -411,32 +412,42 @@ export class LeaveRequestsService {
 
   async getPendingApprovals(
     organizationId: string,
-    managerId: string,
+    reviewerId: string,
+    reviewerRole: UserRole,
   ): Promise<LeaveRequestDocument[]> {
+    const filter: Record<string, any> = {
+      organizationId: this.toObjectId(organizationId, 'organization'),
+      status: LeaveRequestStatus.PENDING,
+    };
+
+    if (reviewerRole === UserRole.MANAGER) {
+      filter.managerId = this.toObjectId(reviewerId, 'manager');
+    } else if (reviewerRole !== UserRole.HR_ADMIN) {
+      throw new ForbiddenException('You cannot access the approval inbox');
+    }
+
     return this.leaveRequestModel
-      .find({
-        organizationId: this.toObjectId(organizationId, 'organization'),
-        managerId: this.toObjectId(managerId, 'manager'),
-        status: LeaveRequestStatus.PENDING,
-      })
+      .find(filter)
       .populate('employeeId', 'firstName lastName email')
       .sort({ createdAt: 1 })
       .exec();
   }
 
   // ----------------------------------------
-  // MANAGER: APPROVE REQUEST
+  // MANAGER / HR ADMIN: APPROVE REQUEST
   // ----------------------------------------
 
   async approveLeaveRequest(
     organizationId: string,
-    managerId: string,
+    reviewerId: string,
+    reviewerRole: UserRole,
     requestId: string,
     dto: ReviewLeaveRequestDto,
   ): Promise<LeaveRequestDocument> {
     return this.reviewRequest(
       organizationId,
-      managerId,
+      reviewerId,
+      reviewerRole,
       requestId,
       dto,
       LeaveRequestStatus.APPROVED,
@@ -444,18 +455,20 @@ export class LeaveRequestsService {
   }
 
   // ----------------------------------------
-  // MANAGER: REJECT REQUEST
+  // MANAGER / HR ADMIN: REJECT REQUEST
   // ----------------------------------------
 
   async rejectLeaveRequest(
     organizationId: string,
-    managerId: string,
+    reviewerId: string,
+    reviewerRole: UserRole,
     requestId: string,
     dto: ReviewLeaveRequestDto,
   ): Promise<LeaveRequestDocument> {
     return this.reviewRequest(
       organizationId,
-      managerId,
+      reviewerId,
+      reviewerRole,
       requestId,
       dto,
       LeaveRequestStatus.REJECTED,
@@ -464,14 +477,22 @@ export class LeaveRequestsService {
 
   private async reviewRequest(
     organizationId: string,
-    managerId: string,
+    reviewerId: string,
+    reviewerRole: UserRole,
     requestId: string,
     dto: ReviewLeaveRequestDto,
     newStatus: LeaveRequestStatus.APPROVED | LeaveRequestStatus.REJECTED,
   ): Promise<LeaveRequestDocument> {
     const orgId = this.toObjectId(organizationId, 'organization');
-    const mgrId = this.toObjectId(managerId, 'manager');
+    const reviewerObjectId = this.toObjectId(reviewerId, 'reviewer');
     const reqId = this.toObjectId(requestId, 'leave request ID');
+
+    if (
+      reviewerRole !== UserRole.MANAGER &&
+      reviewerRole !== UserRole.HR_ADMIN
+    ) {
+      throw new ForbiddenException('You cannot review leave requests');
+    }
 
     const session = await this.connection.startSession();
 
@@ -482,13 +503,15 @@ export class LeaveRequestsService {
           {
             _id: reqId,
             organizationId: orgId,
-            managerId: mgrId,
             status: LeaveRequestStatus.PENDING,
+            ...(reviewerRole === UserRole.MANAGER
+              ? { managerId: reviewerObjectId }
+              : {}),
           },
           {
             $set: {
               status: newStatus,
-              actionBy: mgrId,
+              actionBy: reviewerObjectId,
               actionAt: new Date(),
               actionComment: dto.comment,
             },
@@ -578,7 +601,7 @@ export class LeaveRequestsService {
       await this.createNotificationSafely({
         organizationId,
         recipientId: reviewedRequest.employeeId.toString(),
-        actorId: mgrId.toString(),
+        actorId: reviewerObjectId.toString(),
         type: isApproved
           ? NotificationType.LEAVE_APPROVED
           : NotificationType.LEAVE_REJECTED,

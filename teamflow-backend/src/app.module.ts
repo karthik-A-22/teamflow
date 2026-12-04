@@ -40,6 +40,17 @@ import { EmailModule } from './email/email.module';
         JWT_REFRESH_SECRET: Joi.string().min(32).required(),
 
         JWT_REFRESH_EXPIRY: Joi.string().default('7d'),
+
+        REDIS_URL: Joi.string()
+          .uri({ scheme: ['redis', 'rediss'] })
+          .required(),
+
+        MAIL_HOST: Joi.string().default('smtp.gmail.com'),
+        MAIL_PORT: Joi.number().port().default(587),
+        MAIL_SECURE: Joi.boolean().truthy('true').falsy('false').default(false),
+        MAIL_USER: Joi.string().allow('').default(''),
+        MAIL_PASSWORD: Joi.string().allow('').default(''),
+        MAIL_FROM: Joi.string().allow('').default(''),
       }),
     }),
 
@@ -59,27 +70,41 @@ import { EmailModule } from './email/email.module';
       inject: [ConfigService],
 
       useFactory: (configService: ConfigService) => {
-        const redisUrlString =
-          configService.get<string>('REDIS_URL');
-
-        if (!redisUrlString) {
-          throw new Error(
-            'REDIS_URL is missing in environment configuration',
-          );
-        }
+        const redisUrlString = configService.getOrThrow<string>('REDIS_URL');
 
         const redisUrl = new URL(redisUrlString);
 
-        return {
-          connection: {
-            host: redisUrl.hostname,
-            port: Number(redisUrl.port || 6379),
-            username: decodeURIComponent(redisUrl.username),
-            password: decodeURIComponent(redisUrl.password),
-            tls: {},
-            maxRetriesPerRequest: null,
-          },
+        if (!['redis:', 'rediss:'].includes(redisUrl.protocol)) {
+          throw new Error(
+            'Invalid REDIS_URL protocol. Use redis:// or rediss://',
+          );
+        }
+
+        const connection = {
+          host: redisUrl.hostname,
+          port: Number(redisUrl.port || 6379),
+
+          ...(redisUrl.username
+            ? { username: decodeURIComponent(redisUrl.username) }
+            : {}),
+
+          ...(redisUrl.password
+            ? { password: decodeURIComponent(redisUrl.password) }
+            : {}),
+
+          ...(redisUrl.protocol === 'rediss:'
+            ? {
+                tls: {
+                  servername: redisUrl.hostname,
+                },
+              }
+            : {}),
+
+          maxRetriesPerRequest: null,
+          connectTimeout: 10000,
         };
+
+        return { connection };
       },
     }),
     HealthModule,

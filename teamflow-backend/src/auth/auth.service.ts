@@ -2,6 +2,7 @@ import {
   Injectable,
   ConflictException,
   UnauthorizedException,
+  BadRequestException
 } from '@nestjs/common';
 
 import { InjectModel, InjectConnection } from '@nestjs/mongoose';
@@ -34,6 +35,8 @@ import { UserRole } from '../common/enums/user-role.enum';
 
 import { JwtPayload } from './interfaces/jwt-payload.interface';
 
+import { UserStatus } from '../common/enums/user-status.enum';
+
 function isDuplicateKeyError(error: unknown): boolean {
   return (
     typeof error === 'object' &&
@@ -51,9 +54,7 @@ function hashRefreshToken(token: string): string {
 
 @Injectable()
 export class AuthService {
-
   constructor(
-
     @InjectModel(User.name)
     private readonly userModel: Model<UserDocument>,
 
@@ -66,36 +67,24 @@ export class AuthService {
     private readonly jwtService: JwtService,
 
     private readonly configService: ConfigService,
-
   ) {}
 
   private async generateTokens(payload: JwtPayload) {
+    const accessToken = await this.jwtService.signAsync(payload, {
+      secret: this.configService.getOrThrow<string>('JWT_ACCESS_SECRET'),
+      expiresIn: this.configService.get<string>(
+        'JWT_ACCESS_EXPIRY',
+        '15m',
+      ) as any,
+    });
 
-    const accessToken = await this.jwtService.signAsync(
-      payload,
-      {
-        secret: this.configService.getOrThrow<string>(
-          'JWT_ACCESS_SECRET',
-        ),
-        expiresIn: this.configService.get<string>(
-          'JWT_ACCESS_EXPIRY',
-          '15m',
-        ) as any,
-      },
-    );
-
-    const refreshToken = await this.jwtService.signAsync(
-      payload,
-      {
-        secret: this.configService.getOrThrow<string>(
-          'JWT_REFRESH_SECRET',
-        ),
-        expiresIn: this.configService.get<string>(
-          'JWT_REFRESH_EXPIRY',
-          '7d',
-        ) as any,
-      },
-    );
+    const refreshToken = await this.jwtService.signAsync(payload, {
+      secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
+      expiresIn: this.configService.get<string>(
+        'JWT_REFRESH_EXPIRY',
+        '7d',
+      ) as any,
+    });
 
     return {
       accessToken,
@@ -103,11 +92,7 @@ export class AuthService {
     };
   }
 
-  private async saveRefreshToken(
-    userId: string,
-    refreshToken: string,
-  ) {
-
+  private async saveRefreshToken(userId: string, refreshToken: string) {
     const refreshTokenHash = hashRefreshToken(refreshToken);
 
     await this.userModel.updateOne(
@@ -121,15 +106,12 @@ export class AuthService {
   }
 
   async register(dto: RegisterDto) {
-
     const session = await this.connection.startSession();
 
     try {
-
       let result: any;
 
       await session.withTransaction(async () => {
-
         const organization = await this.organizationModel.create(
           [
             {
@@ -140,10 +122,7 @@ export class AuthService {
           { session },
         );
 
-        const passwordHash = await bcrypt.hash(
-          dto.password,
-          12,
-        );
+        const passwordHash = await bcrypt.hash(dto.password, 12);
 
         const users = await this.userModel.create(
           [
@@ -198,9 +177,7 @@ export class AuthService {
 
         refreshToken: tokens.refreshToken,
       };
-
     } catch (error) {
-
       if (isDuplicateKeyError(error)) {
         throw new ConflictException(
           'Organization domain or user email already exists',
@@ -208,12 +185,10 @@ export class AuthService {
       }
 
       throw error;
-
     } finally {
       await session.endSession();
     }
   }
-
 
   async login(dto: LoginDto) {
     const email = dto.email.trim().toLowerCase();
@@ -227,21 +202,23 @@ export class AuthService {
       .select('+passwordHash');
 
     if (!user) {
-      throw new UnauthorizedException(
-        'Invalid email or password',
-      );
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     // Resolve the organization from the matched user.
-    const organization = await this.organizationModel.findOne({
-      _id: user.organizationId,
-      status: 'ACTIVE',
-    }).select('_id name domain');
+    const organization = await this.organizationModel
+      .findOne({
+        _id: user.organizationId,
+        status: 'ACTIVE',
+      })
+      .select('_id name domain');
 
     if (!organization) {
-      throw new UnauthorizedException(
-        'Invalid email or password',
-      );
+      throw new UnauthorizedException('Invalid email or password');
+    }
+
+    if (!user || !user.passwordHash) {
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     // Verify password.
@@ -251,9 +228,7 @@ export class AuthService {
     );
 
     if (!passwordMatches) {
-      throw new UnauthorizedException(
-        'Invalid email or password',
-      );
+      throw new UnauthorizedException('Invalid email or password');
     }
 
     // Preserve tenant isolation in JWT.
@@ -266,22 +241,19 @@ export class AuthService {
     const tokens = await this.generateTokens(payload);
 
     // Save the hashed refresh token.
-    await this.saveRefreshToken(
-      user._id.toString(),
-      tokens.refreshToken,
-    );
+    await this.saveRefreshToken(user._id.toString(), tokens.refreshToken);
 
     return {
       message: 'Login successful',
 
-    user: {
-      userId: user._id.toString(),
-      organizationId: user.organizationId.toString(),
-      firstName: user.firstName,
-      lastName: user.lastName,
-      email: user.email,
-      role: user.role,
-    },
+      user: {
+        userId: user._id.toString(),
+        organizationId: user.organizationId.toString(),
+        firstName: user.firstName,
+        lastName: user.lastName,
+        email: user.email,
+        role: user.role,
+      },
 
       organization: {
         id: organization._id.toString(),
@@ -296,40 +268,28 @@ export class AuthService {
   }
 
   async refreshTokens(refreshToken: string) {
-
     if (!refreshToken) {
-      throw new UnauthorizedException(
-        'Refresh token is required',
-      );
+      throw new UnauthorizedException('Refresh token is required');
     }
 
     let payload: JwtPayload;
 
     try {
-
-      payload = await this.jwtService.verifyAsync<JwtPayload>(
-        refreshToken,
-        {
-          secret: this.configService.getOrThrow<string>(
-            'JWT_REFRESH_SECRET',
-          ),
-        },
-      );
-
+      payload = await this.jwtService.verifyAsync<JwtPayload>(refreshToken, {
+        secret: this.configService.getOrThrow<string>('JWT_REFRESH_SECRET'),
+      });
     } catch {
-      throw new UnauthorizedException(
-        'Invalid or expired refresh token',
-      );
+      throw new UnauthorizedException('Invalid or expired refresh token');
     }
-    const user = await this.userModel.findOne({
-      _id: new Types.ObjectId(payload.sub),
-      organizationId: new Types.ObjectId(payload.organizationId),
-      status: 'ACTIVE',
-    }).select('+refreshTokenHash');
+    const user = await this.userModel
+      .findOne({
+        _id: new Types.ObjectId(payload.sub),
+        organizationId: new Types.ObjectId(payload.organizationId),
+        status: 'ACTIVE',
+      })
+      .select('+refreshTokenHash');
     if (!user || !user.refreshTokenHash) {
-      throw new UnauthorizedException(
-        'Refresh token is no longer valid',
-      );
+      throw new UnauthorizedException('Refresh token is no longer valid');
     }
 
     const incomingHash = hashRefreshToken(refreshToken);
@@ -340,15 +300,15 @@ export class AuthService {
       );
     }
 
-    const organization = await this.organizationModel.findOne({
-      _id: payload.organizationId,
-      status: 'ACTIVE',
-    }).select('_id');
+    const organization = await this.organizationModel
+      .findOne({
+        _id: payload.organizationId,
+        status: 'ACTIVE',
+      })
+      .select('_id');
 
     if (!organization) {
-      throw new UnauthorizedException(
-        'Organization is inactive',
-      );
+      throw new UnauthorizedException('Organization is inactive');
     }
 
     const tokens = await this.generateTokens({
@@ -374,16 +334,13 @@ export class AuthService {
     );
 
     if (update.modifiedCount !== 1) {
-      throw new UnauthorizedException(
-        'Refresh token has already been rotated',
-      );
+      throw new UnauthorizedException('Refresh token has already been rotated');
     }
 
     return tokens;
   }
 
   async logout(userId: string) {
-
     await this.userModel.updateOne(
       {
         _id: userId,
@@ -400,4 +357,96 @@ export class AuthService {
     };
   }
 
+  async acceptInvitation(token: string, password: string) {
+    if (Buffer.byteLength(password, 'utf8') > 72) {
+      throw new BadRequestException('Password must not exceed 72 bytes');
+    }
+
+    const invitationTokenHash = createHash('sha256')
+      .update(token)
+      .digest('hex');
+
+    const user = await this.userModel
+      .findOne({
+        invitationTokenHash,
+        status: UserStatus.INVITED,
+        role: UserRole.HR_ADMIN,
+        invitationExpiresAt: { $gt: new Date() },
+      })
+      .select('+invitationTokenHash +invitationExpiresAt');
+
+    if (!user) {
+      throw new BadRequestException(
+        'Invitation is invalid, expired, or already used',
+      );
+    }
+
+    // Do not activate an account for an inactive organization.
+    const organization = await this.organizationModel
+      .findOne({
+        _id: user.organizationId,
+        status: 'ACTIVE',
+      })
+      .select('_id');
+
+    if (!organization) {
+      throw new BadRequestException(
+        'Invitation is invalid, expired, or already used',
+      );
+    }
+
+    const passwordHash = await bcrypt.hash(password, 12);
+
+    // Atomic update ensures an invitation can only be accepted once,
+    // even if two requests arrive at nearly the same time.
+    const activatedUser = await this.userModel
+      .findOneAndUpdate(
+        {
+          _id: user._id,
+          organizationId: user.organizationId,
+          invitationTokenHash,
+          status: UserStatus.INVITED,
+          role: UserRole.HR_ADMIN,
+          invitationExpiresAt: { $gt: new Date() },
+        },
+        {
+          $set: {
+            passwordHash,
+            status: UserStatus.ACTIVE,
+            invitationAcceptedAt: new Date(),
+            refreshTokenHash: null,
+            invitationTokenHash: null,
+            invitationExpiresAt: null,
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+        },
+      )
+      .select(
+        'firstName lastName email role status organizationId invitationAcceptedAt',
+      )
+      .lean()
+      .exec();
+
+    if (!activatedUser) {
+      throw new BadRequestException(
+        'Invitation is invalid, expired, or already used',
+      );
+    }
+
+    return {
+      message: 'Invitation accepted successfully. You can now log in.',
+      user: {
+        id: activatedUser._id.toString(),
+        firstName: activatedUser.firstName,
+        lastName: activatedUser.lastName,
+        email: activatedUser.email,
+        role: activatedUser.role,
+        status: activatedUser.status,
+        organizationId: activatedUser.organizationId.toString(),
+      },
+    };
+  }
 }

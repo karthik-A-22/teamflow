@@ -72,4 +72,17 @@ export class LeaveBalancesController {
       dto,
     );
   }
+
+  @Get('employee/:employeeId/adjustments')
+  @Roles(UserRole.HR_ADMIN)
+  @ApiOperation({ summary: 'Get employee leave balance adjustment history' })
+  getAdjustmentHistory(
+    @CurrentUser('organizationId') organizationId: string,
+    @Param('employeeId') employeeId: string,
+  ) {
+    return this.leaveBalancesService.getAdjustmentHistory(
+      organizationId,
+      employeeId,
+    );
+  }
 }

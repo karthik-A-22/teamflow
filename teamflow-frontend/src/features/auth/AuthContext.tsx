@@ -11,6 +11,7 @@ import { setAccessToken } from "../../lib/axios";
 
 import type { AuthUser, LoginRequest } from "../../types/auth.types";
 import { useLocation } from "react-router-dom";
+import { useQueryClient } from '@tanstack/react-query';
 
 interface AuthContextType {
   user: AuthUser | null;
@@ -60,6 +61,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const location = useLocation();
+  const queryClient = useQueryClient();
   useEffect(() => {
     let active = true;
 
@@ -105,6 +107,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         throw new Error("Invalid login response");
       }
 
+      queryClient.clear();
+
       setAccessToken(result.accessToken);
       setUser(result.user);
     } catch (error) {
@@ -118,6 +122,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       await authApi.logout();
     } finally {
+      // Remove all cached queries and mutations
+      queryClient.clear();
+
+      // Clear authentication
       setAccessToken(null);
       setUser(null);
     }

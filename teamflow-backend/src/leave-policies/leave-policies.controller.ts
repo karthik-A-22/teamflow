@@ -5,6 +5,7 @@ import {
   Patch,
   Param,
   Body,
+  Query,
   UseGuards,
 } from '@nestjs/common';
 
@@ -26,6 +27,7 @@ import { UserRole } from '../common/enums/user-role.enum';
 import { CreateLeavePolicyDto } from './dto/create-leave-policy.dto';
 import { UpdateLeavePolicyDto } from './dto/update-leave-policy.dto';
 import { UpdateLeavePolicyStatusDto } from './dto/update-leave-policy-status.dto';
+import { LeavePolicyQueryDto } from './dto/leave-policy-query.dto';
 
 @ApiTags('Leave Policies')
 @ApiBearerAuth()
@@ -51,8 +53,14 @@ export class LeavePoliciesController {
   @ApiOperation({ summary: 'Get organization leave policies' })
   findAll(
     @CurrentUser('organizationId') organizationId: string,
+    @CurrentUser('role') role: UserRole,
+    @Query() query: LeavePolicyQueryDto,
   ) {
-    return this.leavePoliciesService.findAll(organizationId);
+    return this.leavePoliciesService.findAll(
+      organizationId,
+      role === UserRole.HR_ADMIN,
+      query,
+    );
   }
 
   @Get(':policyId')

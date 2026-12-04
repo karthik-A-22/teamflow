@@ -7,6 +7,7 @@ import {
   Body,
   Query,
   UseGuards,
+  Delete,
 } from '@nestjs/common';
 
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -36,9 +37,7 @@ class UpdateDepartmentStatusDto {
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Controller('departments')
 export class DepartmentsController {
-  constructor(
-    private readonly departmentsService: DepartmentsService,
-  ) {}
+  constructor(private readonly departmentsService: DepartmentsService) {}
 
   @Post()
   @Roles(UserRole.HR_ADMIN)
@@ -66,10 +65,7 @@ export class DepartmentsController {
     @CurrentUser('organizationId') organizationId: string,
     @Param('departmentId') departmentId: string,
   ) {
-    return this.departmentsService.findOne(
-      organizationId,
-      departmentId,
-    );
+    return this.departmentsService.findOne(organizationId, departmentId);
   }
 
   @Patch(':departmentId')
@@ -79,11 +75,7 @@ export class DepartmentsController {
     @Param('departmentId') departmentId: string,
     @Body() dto: UpdateDepartmentDto,
   ) {
-    return this.departmentsService.update(
-      organizationId,
-      departmentId,
-      dto,
-    );
+    return this.departmentsService.update(organizationId, departmentId, dto);
   }
 
   @Patch(':departmentId/status')
@@ -98,5 +90,15 @@ export class DepartmentsController {
       departmentId,
       dto.isActive,
     );
+  }
+
+  @Delete(':departmentId')
+  @Roles(UserRole.HR_ADMIN)
+  @ApiOperation({ summary: 'Delete department' })
+  remove(
+    @CurrentUser('organizationId') organizationId: string,
+    @Param('departmentId') departmentId: string,
+  ) {
+    return this.departmentsService.remove(organizationId, departmentId);
   }
 }

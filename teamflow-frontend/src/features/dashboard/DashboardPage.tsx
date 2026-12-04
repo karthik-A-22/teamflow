@@ -1,6 +1,5 @@
-
-import { useMemo } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useMemo } from "react";
+import { useNavigate } from "react-router-dom";
 
 import {
   CalendarDays,
@@ -10,25 +9,25 @@ import {
   RefreshCw,
   ArrowRight,
   Wallet,
-} from 'lucide-react';
+} from "lucide-react";
 
 import {
   Card,
   CardContent,
   CardHeader,
   CardTitle,
-} from '../../components/ui/Card';
+} from "../../components/ui/Card";
 
-import { Badge } from '../../components/ui/Badge';
-import { Button } from '../../components/ui/Button';
+import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
 
-import { useAuth } from '../auth/AuthContext';
+import { useAuth } from "../auth/AuthContext";
 
 import {
   useMyLeaveRequests,
   useMyBalances,
   useHolidays,
-} from '../../hooks/useLeaves';
+} from "../../hooks/useLeaves";
 
 import {
   formatDateRange,
@@ -36,12 +35,11 @@ import {
   statusLabels,
   statusVariants,
   todayUtc,
-} from '../../utils/leaves.utils';
+} from "../../utils/leaves.utils";
 
-import type {
-  LeaveRequest,
-  LeaveBalance,
-} from '../../types/leaves.types';
+import type { LeaveRequest, LeaveBalance } from "../../types/leaves.types";
+
+import SuperAdminDashboard from "./SuperAdminDashboard";
 
 function StatCard({
   title,
@@ -61,17 +59,13 @@ function StatCard({
       <CardContent className="p-5">
         <div className="flex items-start justify-between">
           <div>
-            <p className="text-sm font-medium text-slate-500">
-              {title}
-            </p>
+            <p className="text-sm font-medium text-slate-500">{title}</p>
 
             <p className="mt-2 text-3xl font-bold tracking-tight text-slate-900">
               {value}
             </p>
 
-            <p className="mt-2 text-xs text-slate-500">
-              {description}
-            </p>
+            <p className="mt-2 text-xs text-slate-500">{description}</p>
           </div>
 
           <div className={`rounded-lg p-3 ${iconColor}`}>
@@ -83,11 +77,7 @@ function StatCard({
   );
 }
 
-function LeaveBalanceOverview({
-  balances,
-}: {
-  balances: LeaveBalance[];
-}) {
+function LeaveBalanceOverview({ balances }: { balances: LeaveBalance[] }) {
   if (balances.length === 0) {
     return (
       <div className="py-10 text-center">
@@ -111,9 +101,7 @@ function LeaveBalanceOverview({
         const usedOrReserved = Math.max(0, total - available);
 
         const percentage =
-          total > 0
-            ? Math.min(100, (usedOrReserved / total) * 100)
-            : 0;
+          total > 0 ? Math.min(100, (usedOrReserved / total) * 100) : 0;
 
         return (
           <div key={balance._id}>
@@ -131,9 +119,7 @@ function LeaveBalanceOverview({
                 <p className="text-sm font-semibold text-slate-900">
                   {balance.available}
                 </p>
-                <p className="text-xs text-slate-500">
-                  Available
-                </p>
+                <p className="text-xs text-slate-500">Available</p>
               </div>
             </div>
 
@@ -150,11 +136,7 @@ function LeaveBalanceOverview({
   );
 }
 
-function RecentRequests({
-  requests,
-}: {
-  requests: LeaveRequest[];
-}) {
+function RecentRequests({ requests }: { requests: LeaveRequest[] }) {
   if (requests.length === 0) {
     return (
       <div className="px-5 py-12 text-center">
@@ -194,10 +176,7 @@ function RecentRequests({
               </td>
 
               <td className="whitespace-nowrap px-5 py-4 text-slate-600">
-                {formatDateRange(
-                  request.startDate,
-                  request.endDate,
-                )}
+                {formatDateRange(request.startDate, request.endDate)}
               </td>
 
               <td className="whitespace-nowrap px-5 py-4 text-slate-600">
@@ -224,10 +203,7 @@ function DashboardSkeleton() {
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div
-            key={index}
-            className="h-32 rounded-xl bg-slate-200"
-          />
+          <div key={index} className="h-32 rounded-xl bg-slate-200" />
         ))}
       </div>
 
@@ -239,7 +215,7 @@ function DashboardSkeleton() {
   );
 }
 
-export default function DashboardPage() {
+function EmployeeDashboardPage() {
   const navigate = useNavigate();
   const { user } = useAuth();
 
@@ -265,17 +241,15 @@ export default function DashboardPage() {
     holidaysQuery.isLoading;
 
   const hasError =
-    requestsQuery.isError ||
-    balancesQuery.isError ||
-    holidaysQuery.isError;
+    requestsQuery.isError || balancesQuery.isError || holidaysQuery.isError;
 
   const summary = useMemo(() => {
     const pending = requests.filter(
-      (request) => request.status === 'PENDING',
+      (request) => request.status === "PENDING",
     ).length;
 
     const approvedDays = requests
-      .filter((request) => request.status === 'APPROVED')
+      .filter((request) => request.status === "APPROVED")
       .reduce((sum, request) => sum + request.totalDays, 0);
 
     const availableDays = balances.reduce(
@@ -296,8 +270,7 @@ export default function DashboardPage() {
       [...requests]
         .sort(
           (a, b) =>
-            new Date(b.createdAt).getTime() -
-            new Date(a.createdAt).getTime(),
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
         )
         .slice(0, 5),
     [requests],
@@ -336,10 +309,7 @@ export default function DashboardPage() {
             We couldn't retrieve your latest leave information.
           </p>
 
-          <Button
-            className="mt-5"
-            onClick={handleRefresh}
-          >
+          <Button className="mt-5" onClick={handleRefresh}>
             <RefreshCw size={16} />
             Try again
           </Button>
@@ -348,7 +318,7 @@ export default function DashboardPage() {
     );
   }
 
-  const firstName = user?.firstName ?? 'there';
+  const firstName = user?.firstName ?? "there";
 
   return (
     <div className="space-y-6">
@@ -365,17 +335,13 @@ export default function DashboardPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Button
-            variant="outline"
-            onClick={handleRefresh}
-          >
+          <Button variant="outline" onClick={handleRefresh}>
             <RefreshCw size={16} />
             Refresh
           </Button>
 
-          {(user?.role === 'EMPLOYEE' ||
-            user?.role === 'MANAGER') && (
-            <Button onClick={() => navigate('/leaves')}>
+          {(user?.role === "EMPLOYEE" || user?.role === "MANAGER") && (
+            <Button onClick={() => navigate("/leaves")}>
               <CalendarDays size={17} />
               Apply for Leave
             </Button>
@@ -462,21 +428,18 @@ export default function DashboardPage() {
                       </p>
 
                       <p className="mt-1 text-xs text-slate-500">
-                        {holiday.type === 'PUBLIC'
-                          ? 'Public holiday'
-                          : 'Optional holiday'}
+                        {holiday.type === "PUBLIC"
+                          ? "Public holiday"
+                          : "Optional holiday"}
                       </p>
                     </div>
 
                     <span className="whitespace-nowrap text-sm font-medium text-slate-600">
-                      {new Date(holiday.date).toLocaleDateString(
-                        'en-IN',
-                        {
-                          day: '2-digit',
-                          month: 'short',
-                          timeZone: 'UTC',
-                        },
-                      )}
+                      {new Date(holiday.date).toLocaleDateString("en-IN", {
+                        day: "2-digit",
+                        month: "short",
+                        timeZone: "UTC",
+                      })}
                     </span>
                   </div>
                 ))}
@@ -499,7 +462,7 @@ export default function DashboardPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={() => navigate('/leaves')}
+            onClick={() => navigate("/leaves")}
           >
             View all
             <ArrowRight size={15} />
@@ -512,4 +475,14 @@ export default function DashboardPage() {
       </Card>
     </div>
   );
+}
+
+export default function DashboardPage() {
+  const { user } = useAuth();
+
+  if (user?.role === "SUPER_ADMIN") {
+    return <SuperAdminDashboard />;
+  }
+
+  return <EmployeeDashboardPage />;
 }

@@ -12,6 +12,24 @@ interface RefreshResponse {
   accessToken: string;
 }
 
+export interface AcceptInvitationPayload {
+  token: string;
+  password: string;
+}
+
+export interface AcceptInvitationResponse {
+  message: string;
+  user?: {
+    id: string;
+    firstName: string;
+    lastName: string;
+    email: string;
+    role: string;
+    status: string;
+    organizationId: string;
+  };
+}
+
 export const authApi = {
   async login(data: LoginRequest): Promise<LoginResponse> {
     const response = await plainApi.post<LoginResponse>(
@@ -22,6 +40,14 @@ export const authApi = {
       },
     );
 
+    return response.data;
+  },
+
+  async acceptInvitation(data: AcceptInvitationPayload): Promise<AcceptInvitationResponse> {
+    const response = await plainApi.post<AcceptInvitationResponse>(
+      '/auth/accept-invitation',
+      data,
+    );
     return response.data;
   },
 

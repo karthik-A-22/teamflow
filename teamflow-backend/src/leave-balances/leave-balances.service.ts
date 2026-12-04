@@ -8,7 +8,8 @@ import {
 import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 import { MongoServerError } from 'mongodb';
-
+import { InjectConnection } from '@nestjs/mongoose';
+import { Connection } from 'mongoose';
 import {
   LeaveBalance,
   LeaveBalanceDocument,
@@ -30,6 +31,9 @@ import { AdjustLeaveBalanceDto } from './dto/adjust-leave-balance.dto';
 @Injectable()
 export class LeaveBalancesService {
   constructor(
+    @InjectConnection()
+    private readonly connection: Connection,
+
     @InjectModel(LeaveBalance.name)
     private readonly balanceModel: Model<LeaveBalanceDocument>,
 
@@ -160,64 +164,100 @@ export class LeaveBalancesService {
       throw new BadRequestException('Adjustment must not be zero');
     }
 
-    const balance = await this.balanceModel.findOne({
-      _id: new Types.ObjectId(dto.balanceId),
-      organizationId: new Types.ObjectId(organizationId),
-      employeeId: new Types.ObjectId(dto.employeeId),
-    });
+    const session = await this.connection.startSession();
 
-    if (!balance) {
-      throw new NotFoundException('Leave balance not found');
+    try {
+      let result: any;
+
+      await session.withTransaction(async () => {
+        const balance = await this.balanceModel
+          .findOne({
+            _id: new Types.ObjectId(dto.balanceId),
+            organizationId: new Types.ObjectId(organizationId),
+            employeeId: new Types.ObjectId(dto.employeeId),
+          })
+          .session(session);
+
+        if (!balance) {
+          throw new NotFoundException('Leave balance not found');
+        }
+
+        const newAvailable =
+          balance.allocated +
+          balance.carryForward +
+          balance.adjusted +
+          dto.adjustment -
+          balance.used -
+          balance.pending;
+
+        if (newAvailable < 0) {
+          throw new BadRequestException(
+            'Adjustment would result in a negative available balance',
+          );
+        }
+
+        const updatedBalance = await this.balanceModel.findOneAndUpdate(
+          {
+            _id: balance._id,
+            organizationId: new Types.ObjectId(organizationId),
+            employeeId: new Types.ObjectId(dto.employeeId),
+          },
+          {
+            $inc: {
+              adjusted: dto.adjustment,
+            },
+          },
+          {
+            new: true,
+            session,
+          },
+        );
+
+        if (!updatedBalance) {
+          throw new ConflictException(
+            'Balance changed concurrently. Please retry.',
+          );
+        }
+
+        await this.adjustmentModel.create(
+          [
+            {
+              organizationId: new Types.ObjectId(organizationId),
+              employeeId: new Types.ObjectId(dto.employeeId),
+              balanceId: balance._id,
+              adjustedBy: new Types.ObjectId(adjustedBy),
+              adjustment: dto.adjustment,
+              reason: dto.reason,
+            },
+          ],
+          { session },
+        );
+
+        result = updatedBalance;
+      });
+
+      return {
+        message: 'Leave balance adjusted successfully',
+        balance: result,
+      };
+    } finally {
+      await session.endSession();
     }
+  }
 
-    const newAvailable =
-      balance.allocated +
-      balance.carryForward +
-      balance.adjusted +
-      dto.adjustment -
-      balance.used -
-      balance.pending;
+  async getAdjustmentHistory(organizationId: string, employeeId: string) {
+    this.validateId(organizationId);
+    this.validateId(employeeId);
 
-    if (newAvailable < 0) {
-      throw new BadRequestException(
-        'Adjustment would result in a negative available balance',
-      );
-    }
-
-    const updatedBalance = await this.balanceModel.findOneAndUpdate(
-      {
-        _id: balance._id,
+    return this.adjustmentModel
+      .find({
         organizationId: new Types.ObjectId(organizationId),
-        employeeId: new Types.ObjectId(dto.employeeId),
-        __v: balance.__v,
-      },
-      {
-        $inc: {
-          adjusted: dto.adjustment,
-          __v: 1,
-        },
-      },
-      { new: true },
-    );
-
-    if (!updatedBalance) {
-      throw new ConflictException(
-        'Balance changed concurrently. Please retry.',
-      );
-    }
-
-    await this.adjustmentModel.create({
-      organizationId: new Types.ObjectId(organizationId),
-      employeeId: new Types.ObjectId(dto.employeeId),
-      balanceId: balance._id,
-      adjustedBy: new Types.ObjectId(adjustedBy),
-      adjustment: dto.adjustment,
-      reason: dto.reason,
-    });
-
-    return {
-      message: 'Leave balance adjusted successfully',
-      balance: updatedBalance,
-    };
+        employeeId: new Types.ObjectId(employeeId),
+      })
+      .populate('adjustedBy', 'firstName lastName email')
+      .sort({ createdAt: -1 })
+      .limit(100)
+      .lean()
+      .exec();
   }
 }

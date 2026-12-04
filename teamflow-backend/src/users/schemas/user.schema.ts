@@ -1,3 +1,4 @@
+
 import {
   Prop,
   Schema,
@@ -10,7 +11,6 @@ import {
 } from 'mongoose';
 
 import { UserRole } from '../../common/enums/user-role.enum';
-
 import { UserStatus } from '../../common/enums/user-status.enum';
 
 export type UserDocument = HydratedDocument<User>;
@@ -48,11 +48,8 @@ export class User {
   })
   email: string;
 
-  @Prop({
-    required: true,
-    select: false,
-  })
-  passwordHash: string;
+  @Prop({ type: String, required: false, select: false, default: null })
+  passwordHash: string | null;
 
   @Prop({
     type: String,
@@ -60,6 +57,27 @@ export class User {
     default: null,
   })
   refreshTokenHash: string | null;
+
+  // Invitation security fields
+  @Prop({
+    type: String,
+    select: false,
+    default: null,
+  })
+  invitationTokenHash: string | null;
+
+  @Prop({
+    type: Date,
+    select: false,
+    default: null,
+  })
+  invitationExpiresAt: Date | null;
+
+  @Prop({
+    type: Date,
+    default: null,
+  })
+  invitationAcceptedAt: Date | null;
 
   @Prop({
     type: String,
@@ -94,9 +112,7 @@ export const UserSchema = SchemaFactory.createForClass(User);
 
 // One email address can belong to only one organization.
 UserSchema.index(
-  {
-    email: 1,
-  },
+  { email: 1 },
   {
     unique: true,
     name: 'unique_email_global',
@@ -108,7 +124,6 @@ UserSchema.index({
   organizationId: 1,
   email: 1,
 });
-
 
 UserSchema.index({
   organizationId: 1,

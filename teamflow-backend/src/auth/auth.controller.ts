@@ -1,4 +1,3 @@
-
 import {
   Controller,
   Post,
@@ -10,11 +9,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 
-import {
-  ApiTags,
-  ApiOperation,
-  ApiBearerAuth,
-} from '@nestjs/swagger';
+import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 
 import { Request, Response } from 'express';
 
@@ -28,22 +23,20 @@ import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
 import { CurrentUser } from './decorators/current-user.decorator';
 
+import { AcceptInvitationDto } from './dto/accept-invitation.dto';
+
 @ApiTags('Authentication')
 @Controller('auth')
 export class AuthController {
-
-  constructor(
-    private readonly authService: AuthService,
-  ) {}
+  constructor(private readonly authService: AuthService) {}
 
   private cookieOptions() {
-    const isProduction =
-      process.env.NODE_ENV === 'production';
+    const isProduction = process.env.NODE_ENV === 'production';
 
     return {
       httpOnly: true,
       secure: isProduction,
-      sameSite: isProduction ? 'none' as const : 'lax' as const,
+      sameSite: isProduction ? ('none' as const) : ('lax' as const),
       path: '/api/v1/auth',
       maxAge: 7 * 24 * 60 * 60 * 1000,
     };
@@ -57,14 +50,9 @@ export class AuthController {
     @Body() dto: RegisterDto,
     @Res({ passthrough: true }) response: Response,
   ) {
-
     const result = await this.authService.register(dto);
 
-    response.cookie(
-      'refreshToken',
-      result.refreshToken,
-      this.cookieOptions(),
-    );
+    response.cookie('refreshToken', result.refreshToken, this.cookieOptions());
 
     const { refreshToken, ...safeResult } = result;
 
@@ -83,11 +71,7 @@ export class AuthController {
   ) {
     const result = await this.authService.login(dto);
 
-    response.cookie(
-      'refreshToken',
-      result.refreshToken,
-      this.cookieOptions(),
-    );
+    response.cookie('refreshToken', result.refreshToken, this.cookieOptions());
 
     const { refreshToken, ...safeResult } = result;
 
@@ -102,24 +86,15 @@ export class AuthController {
     @Req() request: Request,
     @Res({ passthrough: true }) response: Response,
   ) {
-
     const refreshToken = request.cookies?.refreshToken;
 
     if (!refreshToken) {
-      throw new UnauthorizedException(
-        'Refresh token cookie not found',
-      );
+      throw new UnauthorizedException('Refresh token cookie not found');
     }
 
-    const tokens = await this.authService.refreshTokens(
-      refreshToken,
-    );
+    const tokens = await this.authService.refreshTokens(refreshToken);
 
-    response.cookie(
-      'refreshToken',
-      tokens.refreshToken,
-      this.cookieOptions(),
-    );
+    response.cookie('refreshToken', tokens.refreshToken, this.cookieOptions());
 
     return {
       message: 'Tokens refreshed successfully',
@@ -133,9 +108,7 @@ export class AuthController {
   @ApiOperation({
     summary: 'Get authenticated user profile',
   })
-  getProfile(
-    @CurrentUser() user: any,
-  ) {
+  getProfile(@CurrentUser() user: any) {
     return user;
   }
 
@@ -149,17 +122,23 @@ export class AuthController {
     @CurrentUser('userId') userId: string,
     @Res({ passthrough: true }) response: Response,
   ) {
-
     const result = await this.authService.logout(userId);
 
     response.clearCookie('refreshToken', {
       httpOnly: true,
       secure: process.env.NODE_ENV === 'production',
-      sameSite:
-        process.env.NODE_ENV === 'production' ? 'none' : 'lax',
+      sameSite: process.env.NODE_ENV === 'production' ? 'none' : 'lax',
       path: '/api/v1/auth',
     });
 
     return result;
+  }
+
+  @Post('accept-invitation')
+  @ApiOperation({
+    summary: 'Accept HR Admin invitation and set account password',
+  })
+  async acceptInvitation(@Body() dto: AcceptInvitationDto) {
+    return this.authService.acceptInvitation(dto.token, dto.password);
   }
 }

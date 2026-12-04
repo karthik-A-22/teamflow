@@ -24,6 +24,7 @@ import { ApprovalDetailsModal } from './ApprovalDetailsModal';
 import { RejectLeaveModal } from './RejectLeaveModal';
 
 import type { ApprovalRequest } from '../../types/approvals.types';
+import { useAuth } from '../auth/AuthContext';
 
 const formatDate = (date: string) =>
   new Intl.DateTimeFormat('en-IN', {
@@ -46,6 +47,8 @@ const getEmployeeEmail = (request: ApprovalRequest) =>
     : request.employeeId.email;
 
 export default function ApprovalsPage() {
+  const { user } = useAuth();
+  const isHrAdmin = user?.role === 'HR_ADMIN';
   const [search, setSearch] = useState('');
   const [selectedRequest, setSelectedRequest] =
     useState<ApprovalRequest | null>(null);
@@ -158,7 +161,9 @@ export default function ApprovalsPage() {
           </h1>
 
           <p className="mt-1 text-sm text-slate-500">
-            Review and manage your team's pending leave requests.
+            {isHrAdmin
+              ? 'Review pending leave requests across your organization.'
+              : "Review and manage your team's pending leave requests."}
           </p>
         </div>
 
@@ -236,7 +241,9 @@ export default function ApprovalsPage() {
               Pending leave requests
             </h2>
             <p className="mt-1 text-xs text-slate-500">
-              Requests assigned to you for approval.
+              {isHrAdmin
+                ? 'All pending requests in your organization.'
+                : 'Requests assigned to you for approval.'}
             </p>
           </div>
 
@@ -295,7 +302,9 @@ export default function ApprovalsPage() {
               <p className="mt-1 max-w-sm text-sm text-slate-500">
                 {search
                   ? "Try changing your search term."
-                  : "There are no pending leave requests assigned to you right now."}
+                  : isHrAdmin
+                    ? 'There are no pending leave requests in your organization right now.'
+                    : 'There are no pending leave requests assigned to you right now.'}
               </p>
 
               {search && (

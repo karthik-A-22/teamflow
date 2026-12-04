@@ -20,8 +20,8 @@ import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../common/enums/user-role.enum';
 import { JwtAuthGuard } from 'src/auth/guards/jwt-auth.guard';
 import { RolesGuard } from 'src/auth/guards/roles.guard';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
-
+import { ApiOperation, ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { UpdateHolidayStatusDto } from './dto/update-holiday-status.dto';
 @ApiTags('Holidays')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -92,18 +92,17 @@ export class HolidaysController {
     );
   }
 
-  // HR activates/deactivates a holiday
   @Patch(':holidayId/status')
   @Roles(UserRole.HR_ADMIN)
   updateStatus(
     @CurrentUser() user: any,
     @Param('holidayId') holidayId: string,
-    @Body('isActive') isActive: boolean,
+    @Body() dto: UpdateHolidayStatusDto,
   ) {
     return this.holidaysService.updateStatus(
       user.organizationId,
       holidayId,
-      isActive,
+      dto.isActive,
     );
   }
 }

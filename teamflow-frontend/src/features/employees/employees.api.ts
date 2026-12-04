@@ -7,8 +7,8 @@ import type {
   EmployeesResponse,
   UpdateEmployeePayload,
   UserStatus,
-  UserRole,
 } from '../../types/employees.types';
+import type { UserRole } from '../../types/auth.types';
 
 export const employeesApi = {
   async getEmployees(params: EmployeeQuery): Promise<EmployeesResponse> {

@@ -67,21 +67,22 @@ export class LeaveRequestsController {
     );
   }
 
-  // MANAGER: View approval inbox
+  // MANAGER / HR ADMIN: View approval inbox
   @Get('approvals')
-  @Roles(UserRole.MANAGER)
+  @Roles(UserRole.MANAGER, UserRole.HR_ADMIN)
   async getPendingApprovals(
     @CurrentUser() user: any,
   ): Promise<LeaveRequestDocument[]> {
     return this.leaveRequestsService.getPendingApprovals(
       user.organizationId,
       user.userId,
+      user.role,
     );
   }
 
-  // MANAGER: Approve
+  // MANAGER / HR ADMIN: Approve
   @Patch(':requestId/approve')
-  @Roles(UserRole.MANAGER)
+  @Roles(UserRole.MANAGER, UserRole.HR_ADMIN)
   async approve(
     @CurrentUser() user: any,
     @Param('requestId') requestId: string,
@@ -90,14 +91,15 @@ export class LeaveRequestsController {
     return this.leaveRequestsService.approveLeaveRequest(
       user.organizationId,
       user.userId,
+      user.role,
       requestId,
       dto,
     );
   }
 
-  // MANAGER: Reject
+  // MANAGER / HR ADMIN: Reject
   @Patch(':requestId/reject')
-  @Roles(UserRole.MANAGER)
+  @Roles(UserRole.MANAGER, UserRole.HR_ADMIN)
   async reject(
     @CurrentUser() user: any,
     @Param('requestId') requestId: string,
@@ -106,6 +108,7 @@ export class LeaveRequestsController {
     return this.leaveRequestsService.rejectLeaveRequest(
       user.organizationId,
       user.userId,
+      user.role,
       requestId,
       dto,
     );

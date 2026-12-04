@@ -1,3 +1,4 @@
+
 import {
   Injectable,
   NotFoundException,
@@ -14,7 +15,11 @@ import {
   DepartmentDocument,
 } from './schemas/department.schema';
 
-import { User, UserDocument } from '../users/schemas/user.schema';
+import {
+  User,
+  UserDocument,
+} from '../users/schemas/user.schema';
+
 import { UserRole } from '../common/enums/user-role.enum';
 import { UserStatus } from '../common/enums/user-status.enum';
 
@@ -46,12 +51,14 @@ export class DepartmentsService {
 
     this.validateId(headId);
 
-    const head = await this.userModel.findOne({
-      _id: new Types.ObjectId(headId),
-      organizationId: new Types.ObjectId(organizationId),
-      role: UserRole.MANAGER,
-      status: UserStatus.ACTIVE,
-    }).select('_id');
+    const head = await this.userModel
+      .findOne({
+        _id: new Types.ObjectId(headId),
+        organizationId: new Types.ObjectId(organizationId),
+        role: UserRole.MANAGER,
+        status: UserStatus.ACTIVE,
+      })
+      .select('_id');
 
     if (!head) {
       throw new BadRequestException(
@@ -106,8 +113,10 @@ export class DepartmentsService {
   ) {
     this.validateId(organizationId);
 
+    const organizationObjectId = new Types.ObjectId(organizationId);
+
     const filter: Record<string, any> = {
-      organizationId: new Types.ObjectId(organizationId),
+      organizationId: organizationObjectId,
     };
 
     if (query.isActive !== undefined) {
@@ -115,10 +124,9 @@ export class DepartmentsService {
     }
 
     if (query.search?.trim()) {
-      const escaped = query.search.trim().replace(
-        /[.*+?^${}()|[\]\\]/g,
-        '\\$&',
-      );
+      const escaped = query.search
+        .trim()
+        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
       filter.$or = [
         { name: { $regex: escaped, $options: 'i' } },
@@ -126,11 +134,110 @@ export class DepartmentsService {
       ];
     }
 
-    return this.departmentModel
-      .find(filter)
-      .populate('headId', 'firstName lastName email')
-      .sort({ name: 1 })
-      .lean();
+    return this.departmentModel.aggregate([
+      {
+        $match: filter,
+      },
+      {
+        $lookup: {
+          from: this.userModel.collection.name,
+          let: {
+            departmentId: '$_id',
+          },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    {
+                      $eq: ['$departmentId', '$$departmentId'],
+                    },
+                    {
+                      $eq: ['$organizationId', organizationObjectId],
+                    },
+                    {
+                      $eq: ['$role', UserRole.EMPLOYEE],
+                    },
+                    {
+                      $eq: ['$status', UserStatus.ACTIVE],
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              $count: 'count',
+            },
+          ],
+          as: 'employeeCountResult',
+        },
+      },
+      {
+        $lookup: {
+          from: this.userModel.collection.name,
+          let: {
+            headId: '$headId',
+          },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    {
+                      $eq: ['$_id', '$$headId'],
+                    },
+                    {
+                      $eq: ['$organizationId', organizationObjectId],
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              $project: {
+                firstName: 1,
+                lastName: 1,
+                email: 1,
+              },
+            },
+          ],
+          as: 'headId',
+        },
+      },
+      {
+        $addFields: {
+          employeeCount: {
+            $ifNull: [
+              {
+                $arrayElemAt: [
+                  '$employeeCountResult.count',
+                  0,
+                ],
+              },
+              0,
+            ],
+          },
+          headId: {
+            $ifNull: [
+              {
+                $arrayElemAt: ['$headId', 0],
+              },
+              null,
+            ],
+          },
+        },
+      },
+      {
+        $project: {
+          employeeCountResult: 0,
+        },
+      },
+      {
+        $sort: {
+          name: 1,
+        },
+      },
+    ]);
   }
 
   async findOne(
@@ -140,19 +247,117 @@ export class DepartmentsService {
     this.validateId(organizationId);
     this.validateId(departmentId);
 
-    const department = await this.departmentModel
-      .findOne({
-        _id: new Types.ObjectId(departmentId),
-        organizationId: new Types.ObjectId(organizationId),
-      })
-      .populate('headId', 'firstName lastName email')
-      .lean();
+    const organizationObjectId = new Types.ObjectId(organizationId);
+    const departmentObjectId = new Types.ObjectId(departmentId);
 
-    if (!department) {
+    const results = await this.departmentModel.aggregate([
+      {
+        $match: {
+          _id: departmentObjectId,
+          organizationId: organizationObjectId,
+        },
+      },
+      {
+        $lookup: {
+          from: this.userModel.collection.name,
+          let: {
+            departmentId: '$_id',
+          },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    {
+                      $eq: ['$departmentId', '$$departmentId'],
+                    },
+                    {
+                      $eq: ['$organizationId', organizationObjectId],
+                    },
+                    {
+                      $eq: ['$role', UserRole.EMPLOYEE],
+                    },
+                    {
+                      $eq: ['$status', UserStatus.ACTIVE],
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              $count: 'count',
+            },
+          ],
+          as: 'employeeCountResult',
+        },
+      },
+      {
+        $lookup: {
+          from: this.userModel.collection.name,
+          let: {
+            headId: '$headId',
+          },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    {
+                      $eq: ['$_id', '$$headId'],
+                    },
+                    {
+                      $eq: ['$organizationId', organizationObjectId],
+                    },
+                  ],
+                },
+              },
+            },
+            {
+              $project: {
+                firstName: 1,
+                lastName: 1,
+                email: 1,
+              },
+            },
+          ],
+          as: 'headId',
+        },
+      },
+      {
+        $addFields: {
+          employeeCount: {
+            $ifNull: [
+              {
+                $arrayElemAt: [
+                  '$employeeCountResult.count',
+                  0,
+                ],
+              },
+              0,
+            ],
+          },
+          headId: {
+            $ifNull: [
+              {
+                $arrayElemAt: ['$headId', 0],
+              },
+              null,
+            ],
+          },
+        },
+      },
+      {
+        $project: {
+          employeeCountResult: 0,
+        },
+      },
+    ]);
+
+    if (!results.length) {
       throw new NotFoundException('Department not found');
     }
 
-    return department;
+    return results[0];
   }
 
   async update(
@@ -191,7 +396,9 @@ export class DepartmentsService {
     }
 
     if (Object.keys(updateData).length === 0) {
-      throw new BadRequestException('No fields provided for update');
+      throw new BadRequestException(
+        'No fields provided for update',
+      );
     }
 
     try {
@@ -201,8 +408,13 @@ export class DepartmentsService {
             _id: new Types.ObjectId(departmentId),
             organizationId: new Types.ObjectId(organizationId),
           },
-          { $set: updateData },
-          { new: true, runValidators: true },
+          {
+            $set: updateData,
+          },
+          {
+            new: true,
+            runValidators: true,
+          },
         )
         .lean();
 
@@ -220,7 +432,7 @@ export class DepartmentsService {
         error.code === 11000
       ) {
         throw new ConflictException(
-          'Department code already exists',
+          'Department code already exists in this organization',
         );
       }
 
@@ -242,8 +454,15 @@ export class DepartmentsService {
           _id: new Types.ObjectId(departmentId),
           organizationId: new Types.ObjectId(organizationId),
         },
-        { $set: { isActive } },
-        { new: true, runValidators: true },
+        {
+          $set: {
+            isActive,
+          },
+        },
+        {
+          new: true,
+          runValidators: true,
+        },
       )
       .lean();
 
@@ -254,6 +473,40 @@ export class DepartmentsService {
     return {
       message: 'Department status updated successfully',
       department,
+    };
+  }
+
+  async remove(
+    organizationId: string,
+    departmentId: string,
+  ) {
+    this.validateId(organizationId);
+    this.validateId(departmentId);
+
+    const department = await this.departmentModel.findOne({
+      _id: new Types.ObjectId(departmentId),
+      organizationId: new Types.ObjectId(organizationId),
+    });
+
+    if (!department) {
+      throw new NotFoundException('Department not found');
+    }
+
+    const assignedUsers = await this.userModel.countDocuments({
+      organizationId: new Types.ObjectId(organizationId),
+      departmentId: new Types.ObjectId(departmentId),
+    });
+
+    if (assignedUsers > 0) {
+      throw new ConflictException(
+        'Cannot delete department while users are assigned. Reassign users first.',
+      );
+    }
+
+    await department.deleteOne();
+
+    return {
+      message: 'Department deleted successfully',
     };
   }
 }
