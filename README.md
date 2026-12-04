@@ -18,9 +18,10 @@ TeamFlow is a full-stack employee leave and workforce management application des
 - Role-based access
 
 ### Leave Management
+- Configurable leave policies (annual allowance, paid/unpaid, carry-forward limits, max consecutive days, minimum notice, attachment requirements, and active/inactive status)
 - Apply for leave
 - Support for Casual, Sick, Earned, and Unpaid leave
-- Leave balance tracking
+- Leave balance tracking and manual balance adjustments with history
 - Leave overlap validation
 - Leave cancellation
 - Leave approval and rejection workflows
